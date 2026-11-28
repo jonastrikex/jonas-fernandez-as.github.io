@@ -1,110 +1,137 @@
 ---
 title: "sqlmap Cheat Sheet"
-description: "Read a sqlmap report, distinguish fresh observations from resumed results, trace a finding to its SQL query, and verify the fix."
+description: "Copy-paste commands for Kali and Linux: check your install, replay a saved sqlmap session offline, and pull findings out of a run directory."
 category: "Web Security"
-tools: [sqlmap, SQLite]
+tools: [sqlmap]
 updated: 2026-11-28
-tags: [sql-injection, triage, code-review, remediation]
+tags: [sqlmap, cli, offline, sql-injection]
 ---
 
-## Look up the installed version
+## Install and check sqlmap
 
-Run these locally when reviewing a report. Record the version used to produce the report separately from the version on your workstation.
+**Install on Kali or Debian with the package available:**
 
 ```bash
+sudo apt update && sudo apt install sqlmap
+```
+
+**Check which executable and version your shell uses:**
+
+```bash
+command -v sqlmap
 sqlmap --version
-sqlmap -h
-sqlmap -hh
 ```
 
-From a source checkout, use `python3 sqlmap.py` in place of `sqlmap`. Use the short help for a quick lookup. The extended help describes the full option set. To locate the entries related to saved evidence:
+**Run directly from the official source tree:**
 
 ```bash
-sqlmap -hh | grep -Ei 'session|traffic|output|HAR'
+git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git sqlmap-src
+python3 sqlmap-src/sqlmap.py --version
 ```
 
-## Decode the result block
+**Use the source checkout for the rest of this terminal session** (Bash):
 
-| Field | What to record |
-| --- | --- |
-| Parameter / location | Preserve the input name, HTTP method and location. A cookie and a query-string field can share a name. |
-| Type | The evidence family sqlmap reports. Record each reported family separately. |
-| Title | The specific test label. Keep it alongside the tool version. |
-| Payload | May contain original request values. Keep raw evidence restricted and redact the public excerpt. |
-| Back-end DBMS | Record the fingerprint as sqlmap's inference. Check it against the deployed service configuration. |
-| Resumed result | Locate the original observation and its timestamp before attributing it to the current release. |
-
-## Interpret the technique label
-
-| Label | Evidence to review |
-| --- | --- |
-| Boolean-based blind | Paired responses differ in content. Check whether login state, rotating content or pagination explains the difference. |
-| Time-based blind | A response delay is the signal. Compare it with normal latency, database wait events and retries from the same interval. |
-| Error-based | Inspect the database-derived information sqlmap identified. A generic HTTP 500 alone establishes only a server error. |
-| UNION query-based | Look for the reported result in the recorded response and establish which handler generated it. |
-| Stacked queries | Check the driver configuration and database audit trail before reporting that any secondary statement ran. |
-| Inline queries | Trace the reported expression to the affected query and response. Document only the effect supported by evidence. |
-
-## Read an existing evidence bundle
-
-- **Session database.** sqlmap can reuse saved information across runs. Match the original timestamp, deployment revision, account role and route before treating a result as current.
-- **Console log.** Separate heuristic warnings from the final parameter summary. Capture the excerpt around the finding, including any warning about unstable responses.
-- **HTTP traffic log or HAR, if captured.** Match request and response by timestamp or request ID. Check status, redirects and response type. Redact cookies, authorization headers and personal data before sharing.
-- **Application and database logs.** Follow the same request into the handler and database call. If a login redirect or cached response ended the request early, record the gap in coverage.
-
-## Trace the finding to code
-
-Start at the route and follow the named input through normalization, validation, the query builder and the database driver. Inspect raw SQL fragments inside ORM calls and dynamic SQL inside stored procedures. Record the file, function and revision where input reaches the statement.
-
-**Example.** A report flags a search form's `name` field. The request ID points to a customer lookup. Review how the handler passes that name into the database call. If the handler binds it as a value, inspect other branches reached by the same field before closing the finding.
-
-## Bind values and constrain identifiers
-
-This Python example uses SQLite's `?` placeholder. The two allowed sort columns belong to the application. An unknown sort key is rejected before the database call.
-
-```python
-def find_customers(connection, name, sort_key):
-    columns = {"name": "display_name", "recent": "created_at"}
-    if sort_key not in columns:
-        raise ValueError("Unsupported sort order")
-
-    column = columns[sort_key]
-    return connection.execute(
-        f"SELECT id FROM customers WHERE display_name = ? ORDER BY {column}",
-        (name,),
-    ).fetchall()
+```bash
+SQLMAP_SCRIPT="$(realpath sqlmap-src/sqlmap.py)"
+sqlmap() { python3 "$SQLMAP_SCRIPT" "$@"; }
 ```
 
-Use the placeholder syntax supported by your driver. Bind values throughout every query branch. Keep queries scoped to the caller's authorized records and grant the application account only the database permissions it needs.
+**Check optional dependencies.** Missing database drivers matter only if your workflow uses them.
 
-## Verify the fix
-
-| Regression case | Expected result |
-| --- | --- |
-| Known customer named `O'Brien` | The lookup returns the matching fixture and handles the apostrophe as ordinary data. |
-| Unknown name | The result is empty. Other customer rows stay out of the response. |
-| Allowed sort keys | Both choices select their intended order. Use several matching fixtures with different creation dates to verify ordering. |
-| Unexpected sort key | Validation rejects the request before the query executes. |
-| Access through another role or tenant | Existing access boundaries still hold for each supported route. |
-
-A passing punctuation test is one piece of evidence. Verify the parameter binding in code and tie the test results to the revision actually deployed.
-
-## Handoff template
-
-```text
-Release / commit:
-Tool version and observation time:
-Route, method, input location and role:
-Technique reported and evidence reference:
-Fresh or resumed observation:
-Handler and database call:
-Observed impact:
-Unverified assumptions:
-Fix commit, regression tests and deployed revision:
+```bash
+sqlmap --dependencies
 ```
 
-## References
+## Find a switch without leaving the terminal
 
-- [sqlmap usage manual](https://github.com/sqlmapproject/sqlmap/wiki/Usage)
-- [sqlmap FAQ](https://github.com/sqlmapproject/sqlmap/wiki/FAQ)
-- [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)
+**Quick reference / full reference:**
+
+```bash
+sqlmap -h
+sqlmap -hh | less
+```
+
+**Look up the exact session and output switches in your installed version:**
+
+```bash
+sqlmap -hh | grep -E -- '(-s SESSION|--offline|--output-dir|--har=|--results-file)'
+```
+
+## Open a previous run
+
+**Find saved sessions.** The first path is the usual location on Linux. If the original run used a custom output directory, set `SQLMAP_OUT` to that directory.
+
+```bash
+SQLMAP_OUT="${XDG_DATA_HOME:-$HOME/.local/share}/sqlmap/output"
+find "$SQLMAP_OUT" -type f -name session.sqlite -print
+```
+
+**Select a session interactively and work on a copy.** Paste the path printed above when prompted. Use a completed run so its files are consistent.
+
+```bash
+read -r -p 'Path to session.sqlite: ' ORIGINAL
+REVIEW="$(mktemp -d)"
+cp -a -- "$(dirname -- "$ORIGINAL")/." "$REVIEW/"
+SESSION="$REVIEW/$(basename -- "$ORIGINAL")"
+```
+
+**Read the target metadata saved alongside that session:**
+
+```bash
+sed -n '1,8p' "$REVIEW/target.txt"
+```
+
+**Ask sqlmap for a previously cached database banner.** Supply the exact original URL at the prompt. Keep `--offline` in the command. A cache miss means the session cannot answer the question. For a request-file-based run, use the second form with the original saved request.
+
+```bash
+read -r -p 'Original URL: ' ORIGINAL_URL
+sqlmap --offline -u "$ORIGINAL_URL" -s "$SESSION" --banner --batch --output-dir="$REVIEW/output"
+```
+
+```bash
+read -r -p 'Original HTTP request file: ' REQUEST_FILE
+sqlmap --offline -r "$REQUEST_FILE" -s "$SESSION" --banner --batch --output-dir="$REVIEW/output"
+```
+
+## Extract the useful lines
+
+**Print the parameter, technique, test title and DBMS from the saved log:**
+
+```bash
+grep -Ei '^[[:space:]]*(Parameter|Type|Title|back-end DBMS):' "$REVIEW/log"
+```
+
+**Count reported technique labels across the saved log:**
+
+```bash
+sed -n 's/^[[:space:]]*Type: //p' "$REVIEW/log" | sort | uniq -c | sort -nr
+```
+
+**List files generated for this target, with their sizes:**
+
+```bash
+du -ah "$REVIEW" | sort -hr | head -20
+```
+
+**Check that the copied SQLite session is readable** (requires the `sqlite3` CLI):
+
+```bash
+sqlite3 -readonly "$SESSION" 'PRAGMA quick_check'
+```
+
+**Write a compact Markdown summary from the log.** It includes the reviewer's installed version and selected result fields. Review the file before sharing.
+
+```bash
+{
+  printf '# sqlmap session summary\n\nReviewer CLI: '
+  sqlmap --version
+  printf '\n```text\n'
+  grep -Ei '^[[:space:]]*(Parameter|Type|Title|back-end DBMS):' "$REVIEW/log"
+  printf '```\n'
+} > "$REVIEW/summary.md"
+cat "$REVIEW/summary.md"
+```
+
+## Upstream reference
+
+[sqlmap usage manual](https://github.com/sqlmapproject/sqlmap/wiki/Usage) · [Official source](https://github.com/sqlmapproject/sqlmap)
