@@ -5,6 +5,12 @@ import { site } from '@/data/site';
   <div class="footer-inner">
     <span>© {site.year} {site.name}</span>
     <span class="center">CASE FILE {site.caseFile}</span>
-    <span class="right">{site.location}</span>
+    <span class="right">
+      {site.location}
+      <span class="footer-sep">·</span>
+      <a href="/privacy/">Privacy</a>
+      <span class="footer-sep">·</span>
+      <a href="/terms/">Terms</a>
+    </span>
   </div>
 </footer>
