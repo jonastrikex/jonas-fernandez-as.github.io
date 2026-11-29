@@ -813,6 +813,12 @@ body::after {
 }
 .footer-inner .right { text-align: right; }
 .footer-inner .center { color: var(--ink-4); }
+.footer-inner a.footer-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-inner a.footer-link:hover { color: var(--ink); }
 
 /* ── ARTICLE PROSE ───────────────────────────────── */
 .prose {
