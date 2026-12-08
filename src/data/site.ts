@@ -1,8 +1,8 @@
 export const site = {
   name: 'Jonas Fernandez',
   short: 'JF',
-  role: 'Vulnerability Researcher',
-  roleLong: 'Cybersecurity Associate & Vulnerability Researcher',
+  role: 'Offensive Security Engineer',
+  roleLong: 'Offensive Security Engineer / Penetration Tester & Vulnerability Researcher',
   location: 'Valencia area · ES',
   timezone: 'GMT+1',
   caseFile: '2026-JF-01',
