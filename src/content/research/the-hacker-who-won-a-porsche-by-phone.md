@@ -11,7 +11,7 @@ tags: [kevin-poulsen, dark-dante, phone-phreaking, hacking-history, telecommunic
 
 ![A Porsche 944 S2](/images/articles/the-hacker-who-won-a-porsche-by-phone/porsche.jpg)
 
-*A Porsche 944 S2, the model offered by a Los Angeles radio station in 1990. Photo: Spanish Coches · CC BY 2.0.*
+*A Porsche 944 S2, the model offered by a Los Angeles radio station in 1990. Photo: Mr.choppers · CC BY-SA 3.0.*
 
 ## The premise
 
